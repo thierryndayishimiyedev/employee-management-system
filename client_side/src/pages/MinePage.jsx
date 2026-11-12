@@ -17,7 +17,7 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import { useAuth } from '../context/authStore'
-import AppSidebar from './AppSidebar'
+import AppSidebar from './Appsidebar'
 import * as api from '../lib/api'
 
 function formatRWF(amount) {
