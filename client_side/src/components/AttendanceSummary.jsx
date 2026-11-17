@@ -1,4 +1,7 @@
+import { useLanguage } from '../context/LanguageContext';
+
 export default function AttendanceSummary({ summary = [] }) {
+    const { t } = useLanguage();
 
     if (!summary.length) {
 
@@ -6,7 +9,7 @@ export default function AttendanceSummary({ summary = [] }) {
 
             <div className="py-10 text-center text-slate-500">
 
-                No attendance summary available.
+                {t('attendancePage.emptySummary')}
 
             </div>
 
@@ -53,7 +56,7 @@ export default function AttendanceSummary({ summary = [] }) {
 
                             <p className="text-xs text-slate-500">
 
-                                Present
+                                {t('status.present')}
 
                             </p>
 
@@ -69,7 +72,7 @@ export default function AttendanceSummary({ summary = [] }) {
 
                             <p className="text-xs text-slate-500">
 
-                                Absent
+                                {t('status.absent')}
 
                             </p>
 
@@ -85,7 +88,7 @@ export default function AttendanceSummary({ summary = [] }) {
 
                             <p className="text-xs text-slate-500">
 
-                                Late
+                                {t('status.late')}
 
                             </p>
 
@@ -101,7 +104,7 @@ export default function AttendanceSummary({ summary = [] }) {
 
                             <p className="text-xs text-slate-500">
 
-                                Leave
+                                {t('status.leave')}
 
                             </p>
 

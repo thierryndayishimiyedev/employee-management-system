@@ -120,6 +120,7 @@ const attendancePdf = async (user, query) => {
     const present = count("PRESENT"); const absent = count("ABSENT");
 
     return createPdfBuffer({
+        language: query.language,
         title: `${range.label} Attendance Report`,
         reportNumber: `ATT-${Date.now()}`,
         company,
@@ -188,6 +189,7 @@ const productionPdf = async (user, query) => {
     }));
 
     return createPdfBuffer({
+        language: query.language,
         title: `${range.label} Production Report`,
         reportNumber: `PROD-${Date.now()}`,
         company,
@@ -254,6 +256,7 @@ const payrollPdf = async (user, query) => {
     }));
 
     return createPdfBuffer({
+        language: query.language,
         title: `${range.label} Payroll Report`,
         reportNumber: `PAYROLL-${Date.now()}`,
         company,
@@ -319,6 +322,7 @@ const paymentPdf = async (user, query) => {
     }));
 
     return createPdfBuffer({
+        language: query.language,
         title: `${range.label} Payment Report`,
         reportNumber: `PMT-${Date.now()}`,
         company,
@@ -368,6 +372,7 @@ const advancesPdf = async (user, query) => {
     }));
 
     return createPdfBuffer({
+        language: query.language,
         title: `${range.label} Salary Advances Report`,
         reportNumber: `ADV-${Date.now()}`,
         company,
@@ -426,8 +431,7 @@ const simpleEmployeePdf = async (user, query, type) => {
         email: record.email || "-"
     }));
 
-    return createPdfBuffer({
-        title: `${type.charAt(0).toUpperCase() + type.slice(1)} Report`,
+    return createPdfBuffer({ language: query.language, title: `${type.charAt(0).toUpperCase() + type.slice(1)} Report`,
         reportNumber: `LIST-${Date.now()}`,
         company,
         generatedBy: generatedBy(user),
@@ -477,7 +481,7 @@ const dailyReportsPdf = async (user, query) => {
         ];
     });
     if (detailedRows.length) {
-        return createPdfBuffer({ title: `${range.label} Detailed Operations Register`, reportNumber: `DR-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: "Period", value: `${range.start} to ${range.end}` }, { label: "Activity rows", value: detailedRows.length }, { label: "Recorded money", value: detailedRows.reduce((sum, row) => sum + Number(row.amount || 0), 0) }], insights: ["The table lists every saved attendance, production, advance, payroll, expense/material, and worker-item row for the report period."], columns: [{ key: "section", label: "Section", width: 14 }, { key: "date", label: "Date", width: 11 }, { key: "subject", label: "Worker / Item", width: 20 }, { key: "details", label: "Details", width: 31 }, { key: "amount", label: "Amount", width: 12 }, { key: "status", label: "Status", width: 17 }], rows: detailedRows });
+        return createPdfBuffer({ language: query.language, title: `${range.label} Detailed Operations Register`, reportNumber: `DR-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: "Period", value: `${range.start} to ${range.end}` }, { label: "Activity rows", value: detailedRows.length }, { label: "Recorded money", value: detailedRows.reduce((sum, row) => sum + Number(row.amount || 0), 0) }], insights: ["The table lists every saved attendance, production, advance, payroll, expense/material, and worker-item row for the report period."], columns: [{ key: "section", label: "Section", width: 14 }, { key: "date", label: "Date", width: 11 }, { key: "subject", label: "Worker / Item", width: 20 }, { key: "details", label: "Details", width: 31 }, { key: "amount", label: "Amount", width: 12 }, { key: "status", label: "Status", width: 17 }], rows: detailedRows });
     }
 
     if (["last_7_days", "last_14_days", "last_21_days"].includes(period)) {
@@ -505,8 +509,7 @@ const dailyReportsPdf = async (user, query) => {
         status: record.status || (record.is_submitted ? "Submitted" : "Draft")
     }); });
 
-    return createPdfBuffer({
-        title: `${range.label} Daily Reports`,
+    return createPdfBuffer({ language: query.language, title: `${range.label} Daily Reports`,
         reportNumber: `DR-${Date.now()}`,
         company,
         generatedBy: generatedBy(user),
@@ -540,14 +543,14 @@ const expensesPdf = async (user, query) => {
     const { data, error } = await request; if (error) throw error;
     const rows = (data || []).map((record) => ({ date: record.expense_date, category: record.expense_category, item: record.item_name, quantity: `${record.quantity} ${record.unit}`, amount: record.total_amount, buyer: record.buyer_name, phone: record.buyer_phone, approval: record.approval_status, payment: record.payment_status }));
     const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-    return createPdfBuffer({ title: `${range.label} Expenses and Materials Report`, reportNumber: `EXP-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: "Period", value: `${range.start} to ${range.end}` }, { label: "Purchases", value: rows.length }, { label: "Recorded total", value: total }, { label: "Paid total", value: rows.filter((row) => row.payment === "PAID").reduce((sum, row) => sum + Number(row.amount || 0), 0) }, { label: "Ready to pay", value: rows.filter((row) => row.approval === "OWNER_APPROVED" && row.payment !== "PAID").reduce((sum, row) => sum + Number(row.amount || 0), 0) }], insights: [`${rows.filter((row) => row.approval === "PENDING_MANAGER").length} purchase(s) are awaiting manager approval.`, `${rows.filter((row) => row.approval === "OWNER_APPROVED" && row.payment !== "PAID").length} final-approved purchase(s) await payment.`, `${rows.filter((row) => row.payment === "PAID").length} purchase(s) have been paid.`], columns: [{ key: "date", label: "Date", width: 10 }, { key: "category", label: "Category", width: 11 }, { key: "item", label: "Item / Expense", width: 19 }, { key: "quantity", label: "Quantity", width: 10 }, { key: "amount", label: "Amount", width: 11 }, { key: "buyer", label: "Buyer", width: 15 }, { key: "phone", label: "MTN Number", width: 13 }, { key: "approval", label: "Approval", width: 13 }, { key: "payment", label: "Payment", width: 10 }], rows });
+    return createPdfBuffer({ language: query.language, title: `${range.label} Expenses and Materials Report`, reportNumber: `EXP-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: "Period", value: `${range.start} to ${range.end}` }, { label: "Purchases", value: rows.length }, { label: "Recorded total", value: total }, { label: "Paid total", value: rows.filter((row) => row.payment === "PAID").reduce((sum, row) => sum + Number(row.amount || 0), 0) }, { label: "Ready to pay", value: rows.filter((row) => row.approval === "OWNER_APPROVED" && row.payment !== "PAID").reduce((sum, row) => sum + Number(row.amount || 0), 0) }], insights: [`${rows.filter((row) => row.approval === "PENDING_MANAGER").length} purchase(s) are awaiting manager approval.`, `${rows.filter((row) => row.approval === "OWNER_APPROVED" && row.payment !== "PAID").length} final-approved purchase(s) await payment.`, `${rows.filter((row) => row.payment === "PAID").length} purchase(s) have been paid.`], columns: [{ key: "date", label: "Date", width: 10 }, { key: "category", label: "Category", width: 11 }, { key: "item", label: "Item / Expense", width: 19 }, { key: "quantity", label: "Quantity", width: 10 }, { key: "amount", label: "Amount", width: 11 }, { key: "buyer", label: "Buyer", width: 15 }, { key: "phone", label: "MTN Number", width: 13 }, { key: "approval", label: "Approval", width: 13 }, { key: "payment", label: "Payment", width: 10 }], rows });
 };
 
 const foodSuppliesPdf = async (user, query) => {
     const { listFoodSupplies } = require('./foodSupply.service'); const company = await getCompany(user); const range = dateRange(query);
     const supplies = (await listFoodSupplies(user)).filter((row) => row.supply_date >= range.start && row.supply_date <= range.end);
     const rows = supplies.flatMap((supply) => (supply.food_supply_items || []).map((item) => ({ date: supply.supply_date, manager: supply.manager_user_id, item: `${item.food_name} (${item.quantity} ${item.unit})`, amount: Number(item.quantity || 0) * Number(item.unit_price || 0), approval: supply.status, payment: supply.payment_status })));
-    return createPdfBuffer({ title: `${range.label} Food Supply Report`, reportNumber: `FOOD-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: 'Period', value: `${range.start} to ${range.end}` }, { label: 'Supply items', value: rows.length }, { label: 'Total supplied', value: rows.reduce((s, r) => s + Number(r.amount || 0), 0) }, { label: 'Paid value', value: rows.filter(r => r.payment === 'PAID').reduce((s, r) => s + Number(r.amount || 0), 0) }], columns: [{ key: 'date', label: 'Date', width: 12 }, { key: 'manager', label: 'Manager Unit', width: 18 }, { key: 'item', label: 'Food Supplied', width: 28 }, { key: 'amount', label: 'Amount', width: 14 }, { key: 'approval', label: 'Approval', width: 15 }, { key: 'payment', label: 'Payment', width: 13 }], rows });
+    return createPdfBuffer({ language: query.language, title: `${range.label} Food Supply Report`, reportNumber: `FOOD-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: 'Period', value: `${range.start} to ${range.end}` }, { label: 'Supply items', value: rows.length }, { label: 'Total supplied', value: rows.reduce((s, r) => s + Number(r.amount || 0), 0) }, { label: 'Paid value', value: rows.filter(r => r.payment === 'PAID').reduce((s, r) => s + Number(r.amount || 0), 0) }], columns: [{ key: 'date', label: 'Date', width: 12 }, { key: 'manager', label: 'Manager Unit', width: 18 }, { key: 'item', label: 'Food Supplied', width: 28 }, { key: 'amount', label: 'Amount', width: 14 }, { key: 'approval', label: 'Approval', width: 15 }, { key: 'payment', label: 'Payment', width: 13 }], rows });
 };
 
 const workerConsumptionsPdf = async (user, query) => {
@@ -557,7 +560,7 @@ const workerConsumptionsPdf = async (user, query) => {
     const { data, error } = await request; if (error) throw error;
     const rows = (data || []).map((record) => ({ date: record.consumption_date, worker: `${record.employees?.employee_code || ''} ${nameOf(record.employees)}`.trim(), item: `${record.item_name} × ${record.quantity}`, amount: record.total_amount, shopkeeper: record.shopkeepers?.shopkeeper_name || '-', approval: record.approval_status, payment: record.shopkeeper_payment_status }));
     const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-    return createPdfBuffer({ title: `${range.label} Worker Items Report`, reportNumber: `ITEM-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: 'Period', value: `${range.start} to ${range.end}` }, { label: 'Items recorded', value: rows.length }, { label: 'Total value', value: total }, { label: 'Shopkeeper payment due', value: rows.filter(row => row.payment !== 'PAID').reduce((sum, row) => sum + Number(row.amount || 0), 0) }], insights: [`${rows.filter(row => row.approval !== 'PAID').length} item record(s) still need workflow completion.`, `${rows.filter(row => row.payment === 'PAID').length} shopkeeper item payment(s) are paid.`], columns: [{ key: 'date', label: 'Date', width: 10 }, { key: 'worker', label: 'Worker', width: 20 }, { key: 'item', label: 'Item', width: 19 }, { key: 'amount', label: 'Amount', width: 12 }, { key: 'shopkeeper', label: 'Shopkeeper', width: 16 }, { key: 'approval', label: 'Approval', width: 13 }, { key: 'payment', label: 'Payment', width: 12 }], rows });
+    return createPdfBuffer({ language: query.language, title: `${range.label} Worker Items Report`, reportNumber: `ITEM-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: 'Period', value: `${range.start} to ${range.end}` }, { label: 'Items recorded', value: rows.length }, { label: 'Total value', value: total }, { label: 'Shopkeeper payment due', value: rows.filter(row => row.payment !== 'PAID').reduce((sum, row) => sum + Number(row.amount || 0), 0) }], insights: [`${rows.filter(row => row.approval !== 'PAID').length} item record(s) still need workflow completion.`, `${rows.filter(row => row.payment === 'PAID').length} shopkeeper item payment(s) are paid.`], columns: [{ key: 'date', label: 'Date', width: 10 }, { key: 'worker', label: 'Worker', width: 20 }, { key: 'item', label: 'Item', width: 19 }, { key: 'amount', label: 'Amount', width: 12 }, { key: 'shopkeeper', label: 'Shopkeeper', width: 16 }, { key: 'approval', label: 'Approval', width: 13 }, { key: 'payment', label: 'Payment', width: 12 }], rows });
 };
 
 const flexibleWorkPdf = async (user, query) => {
@@ -567,7 +570,7 @@ const flexibleWorkPdf = async (user, query) => {
     const { data, error } = await request; if (error) throw error;
     const rows = (data || []).map((record) => ({ date: record.work_date, worker: `${record.employees?.employee_code || ''} ${nameOf(record.employees)}`.trim(), rate: record.agreed_daily_rate, details: record.work_details || '-' }));
     const total = rows.reduce((sum, row) => sum + Number(row.rate || 0), 0);
-    return createPdfBuffer({ title: `${range.label} Flexible Work Report`, reportNumber: `FLEX-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: 'Period', value: `${range.start} to ${range.end}` }, { label: 'Work entries', value: rows.length }, { label: 'Agreed work value', value: total }], insights: [rows.length ? 'Flexible work is recorded per actual work date and agreed daily amount.' : 'No flexible work was recorded in this period.'], columns: [{ key: 'date', label: 'Work Date', width: 13 }, { key: 'worker', label: 'Worker', width: 24 }, { key: 'rate', label: 'Agreed Amount', width: 16 }, { key: 'details', label: 'Work Details', width: 35 }], rows });
+    return createPdfBuffer({ language: query.language, title: `${range.label} Flexible Work Report`, reportNumber: `FLEX-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: 'Period', value: `${range.start} to ${range.end}` }, { label: 'Work entries', value: rows.length }, { label: 'Agreed work value', value: total }], insights: [rows.length ? 'Flexible work is recorded per actual work date and agreed daily amount.' : 'No flexible work was recorded in this period.'], columns: [{ key: 'date', label: 'Work Date', width: 13 }, { key: 'worker', label: 'Worker', width: 24 }, { key: 'rate', label: 'Agreed Amount', width: 16 }, { key: 'details', label: 'Work Details', width: 35 }], rows });
 };
 
 const ownerDirectWorkersPdf = async (user, query) => {
@@ -578,7 +581,7 @@ const ownerDirectWorkersPdf = async (user, query) => {
     const { data, error } = await request; if (error) throw error;
     const rows = (data || []).map((record) => ({ date: record.agreement_date, worker: record.full_name, id: record.national_id, phone: record.momo_phone, amount: record.agreed_amount, note: record.work_description || '-', status: record.payment_status, proof: record.payment_reference || record.payment_failure_reason || '-' }));
     const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-    return createPdfBuffer({ title: `${range.label} Owner Direct-Worker Payments`, reportNumber: `DIR-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: 'Period', value: `${range.start} to ${range.end}` }, { label: 'Direct worker deals', value: rows.length }, { label: 'Total agreed', value: total }, { label: 'Still due', value: rows.filter(row => row.status !== 'PAID').reduce((sum, row) => sum + Number(row.amount || 0), 0) }], insights: [`${rows.filter(row => row.status === 'PAID').length} direct-worker payment(s) are paid.`, `${rows.filter(row => row.status === 'FAILED').length} payment(s) failed and need follow-up.`], columns: [{ key: 'date', label: 'Date', width: 10 }, { key: 'worker', label: 'Worker', width: 18 }, { key: 'id', label: 'ID', width: 14 }, { key: 'phone', label: 'MoMo', width: 13 }, { key: 'amount', label: 'Amount', width: 12 }, { key: 'status', label: 'Status', width: 11 }, { key: 'proof', label: 'Proof / Reason', width: 24 }], rows });
+    return createPdfBuffer({ language: query.language, title: `${range.label} Owner Direct-Worker Payments`, reportNumber: `DIR-${Date.now()}`, company, generatedBy: generatedBy(user), summary: [{ label: 'Period', value: `${range.start} to ${range.end}` }, { label: 'Direct worker deals', value: rows.length }, { label: 'Total agreed', value: total }, { label: 'Still due', value: rows.filter(row => row.status !== 'PAID').reduce((sum, row) => sum + Number(row.amount || 0), 0) }], insights: [`${rows.filter(row => row.status === 'PAID').length} direct-worker payment(s) are paid.`, `${rows.filter(row => row.status === 'FAILED').length} payment(s) failed and need follow-up.`], columns: [{ key: 'date', label: 'Date', width: 10 }, { key: 'worker', label: 'Worker', width: 18 }, { key: 'id', label: 'ID', width: 14 }, { key: 'phone', label: 'MoMo', width: 13 }, { key: 'amount', label: 'Amount', width: 12 }, { key: 'status', label: 'Status', width: 11 }, { key: 'proof', label: 'Proof / Reason', width: 24 }], rows });
 };
 
 const buildReportPdf = async (type, user, query) => {

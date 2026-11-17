@@ -4,6 +4,16 @@ import {
     Trash2,
     LogOut
 } from "lucide-react";
+import { useLanguage } from '../context/LanguageContext';
+
+const statusTranslationKeys = {
+    PRESENT: 'status.present',
+    ABSENT: 'status.absent',
+    LATE: 'status.late',
+    LEAVE: 'status.leave',
+    SICK: 'attendancePage.sick',
+    HOLIDAY: 'attendancePage.holiday'
+};
 
 export default function AttendanceTable({
 
@@ -21,6 +31,7 @@ export default function AttendanceTable({
 
 }) {
 
+    const { t } = useLanguage();
     const safeAttendances = Array.isArray(attendances) ? attendances : [];
 
     if (!safeAttendances.length) {
@@ -31,13 +42,13 @@ export default function AttendanceTable({
 
                 <h3 className="text-xl font-semibold text-slate-800">
 
-                    No Attendance Records
+                    {t('attendancePage.emptyTableTitle')}
 
                 </h3>
 
                 <p className="mt-2 text-slate-500">
 
-                    No employee attendance has been recorded yet.
+                    {t('attendancePage.emptyTableDescription')}
 
                 </p>
 
@@ -59,55 +70,55 @@ export default function AttendanceTable({
 
                         <th className="px-5 py-4 text-left font-semibold">
 
-                            Employee
+                            {t('attendancePage.employee')}
 
                         </th>
 
                         <th className="px-5 py-4 text-left font-semibold">
 
-                            Date
+                            {t('common.date')}
 
                         </th>
 
                         <th className="px-5 py-4 text-left font-semibold">
 
-                            Check In
+                            {t('attendancePage.checkIn')}
 
                         </th>
 
                         <th className="px-5 py-4 text-left font-semibold">
 
-                            Check Out
+                            {t('attendancePage.checkOut')}
 
                         </th>
 
                         <th className="px-5 py-4 text-left font-semibold">
 
-                            Hours
+                            {t('attendancePage.recordedHours')}
 
                         </th>
 
                         <th className="px-5 py-4 text-left font-semibold">
 
-                            Worked value
+                            {t('attendancePage.workedValueColumn')}
 
                         </th>
 
                         <th className="px-5 py-4 text-left font-semibold">
 
-                            Overtime
+                            {t('attendancePage.overtime')}
 
                         </th>
 
                         <th className="px-5 py-4 text-left font-semibold">
 
-                            Status
+                            {t('attendancePage.statusLabel')}
 
                         </th>
 
                         <th className="px-5 py-4 text-center font-semibold">
 
-                            Actions
+                            {t('attendancePage.actions')}
 
                         </th>
 
@@ -173,7 +184,7 @@ export default function AttendanceTable({
 
                             <td className="px-5 py-4 text-slate-600">
 
-                                {attendance.hours_worked || 0} hrs
+                                {attendance.hours_worked || 0} {t('attendancePage.hours')}
 
                             </td>
 
@@ -216,11 +227,7 @@ export default function AttendanceTable({
                                             : "bg-slate-100 text-slate-700 ring-slate-200"
                                     }`}
                                 >
-                                    {
-
-                                        attendance.attendance_status
-
-                                    }
+                                    {statusTranslationKeys[attendance.attendance_status] ? t(statusTranslationKeys[attendance.attendance_status]) : attendance.attendance_status}
                                 </span>
 
                             </td>
@@ -235,6 +242,9 @@ export default function AttendanceTable({
                                             onView(attendance)
                                         }
 
+                                        title={t('attendancePage.viewRecord')}
+                                        aria-label={t('attendancePage.viewRecord')}
+
                                         className="rounded-md p-2 text-slate-400 transition hover:bg-cyan-50 hover:text-cyan-700"
 
                                     >
@@ -248,7 +258,8 @@ export default function AttendanceTable({
                                             {attendance.attendance_status === "PRESENT" && attendance.check_in && !attendance.check_out && (
                                                 <button
                                                     onClick={() => onCheckOut?.(attendance)}
-                                                    title="Check out worker"
+                                                    title={t('attendancePage.checkOutWorker')}
+                                                    aria-label={t('attendancePage.checkOutWorker')}
                                                     className="rounded-md p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-700"
                                                 >
                                                     <LogOut size={18} />
@@ -260,7 +271,8 @@ export default function AttendanceTable({
                                                     onEdit(attendance)
                                                 }
 
-                                                title="Request re-record correction"
+                                                title={t('attendancePage.requestCorrection')}
+                                                aria-label={t('attendancePage.requestCorrection')}
 
                                                 className="rounded-md p-2 text-slate-400 transition hover:bg-amber-50 hover:text-amber-700"
 
@@ -275,6 +287,9 @@ export default function AttendanceTable({
                                                 onClick={() =>
                                                     onDelete(attendance)
                                                 }
+
+                                                title={t('attendancePage.deleteRecord')}
+                                                aria-label={t('attendancePage.deleteRecord')}
 
                                                 className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
 
@@ -298,10 +313,10 @@ export default function AttendanceTable({
 
                 <tfoot>
                     <tr className="border-t-2 border-blue-100 bg-blue-50 text-sm font-bold text-slate-800">
-                        <td colSpan="4" className="px-5 py-4">Selected-record totals</td>
-                        <td className="px-5 py-4">{safeAttendances.reduce((sum, row) => sum + Number(row.hours_worked || 0), 0).toFixed(1)} hrs</td>
+                        <td colSpan="4" className="px-5 py-4">{t('attendancePage.selectedTotals')}</td>
+                        <td className="px-5 py-4">{safeAttendances.reduce((sum, row) => sum + Number(row.hours_worked || 0), 0).toFixed(1)} {t('attendancePage.hours')}</td>
                         <td className="px-5 py-4 text-emerald-800">{safeAttendances.filter((row) => ['PRESENT', 'LATE'].includes(row.attendance_status)).reduce((sum, row) => sum + Number(row.applied_daily_rate ?? row?.employees?.daily_rate ?? 0), 0).toLocaleString()} RWF</td>
-                        <td className="px-5 py-4">{safeAttendances.reduce((sum, row) => sum + Number(row.overtime_hours || 0), 0).toFixed(1)} hrs</td>
+                        <td className="px-5 py-4">{safeAttendances.reduce((sum, row) => sum + Number(row.overtime_hours || 0), 0).toFixed(1)} {t('attendancePage.hours')}</td>
                         <td className="px-5 py-4">—</td>
                         <td className="px-5 py-4">—</td>
                     </tr>

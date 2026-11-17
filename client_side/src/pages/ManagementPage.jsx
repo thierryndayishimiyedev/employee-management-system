@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
   BadgeDollarSign,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import api from '../api/api'
 import { useAuth } from '../context/authStore'
+import { useLanguage } from '../context/LanguageContext'
 import AppSidebar from './Appsidebar'
 import { useOwnerManagerScope } from '../context/OwnerManagerScope'
 import OwnerManagerSelector from '../components/OwnerManagerSelector'
@@ -27,6 +28,85 @@ import OwnerManagerSelector from '../components/OwnerManagerSelector'
 const today = new Date().toISOString().split('T')[0]
 const currentMonth = new Date().getMonth() + 1
 const currentYear = new Date().getFullYear()
+const payrollLabelKeys = {
+  Payroll: 'title', 'Net Salary': 'netSalary', 'Daily rate': 'dailyRate',
+  'Worked value': 'workedValue', 'Worker items': 'workerItems', 'Failure reason': 'failureReason',
+  'Calculate Biweekly Payroll': 'calculateBiweekly', Employee: 'employee', Frequency: 'frequency',
+  Period: 'periodColumn', 'Period start': 'periodStart', 'Period end (14th day)': 'periodEnd',
+  'Month (monthly only)': 'monthMonthly', 'Year (monthly only)': 'yearMonthly',
+  Days: 'days', Advance: 'advance', Approval: 'approval', Payment: 'payment', Actions: 'actions',
+  Approve: 'approve', Reject: 'reject', 'Final Approve': 'finalApprove',
+  'Request Changes': 'requestChanges', Pay: 'pay',
+}
+const workerLabelKeys = {
+  Workers: 'title', Name: 'name', Code: 'code', Position: 'position', Phone: 'phone',
+  'Ejo Heza': 'ejoHeza', Mutuelle: 'mutuelle', Status: 'status', Actions: 'actions',
+  'Register Worker': 'register', Company: 'company', Manager: 'manager',
+  'First name': 'firstName', 'Last name': 'lastName', Gender: 'gender',
+  'National ID': 'nationalId', 'MTN phone number (078… or 079…)': 'phone',
+  Address: 'address', 'Hire date': 'hireDate', 'Payment type': 'paymentType',
+  'Fixed daily payment (RWF)': 'dailyRate', 'Mutuelle de Santé': 'mutuelle',
+}
+const payrollConfirmKeys = {
+  'Reject this generated payroll?': 'confirmReject',
+  'Return this payroll to the accountant for correction?': 'confirmRequestChanges',
+  'Validate and pay this employee payroll?': 'confirmPay',
+  'Remove this payroll?': 'confirmRemove',
+}
+
+function payrollLabel(label, t) {
+  const key = payrollLabelKeys[label]
+  return key ? t(`payrollPage.${key}`) : label
+}
+
+function workerLabel(label, t) {
+  const key = workerLabelKeys[label]
+  return key ? t(`workersPage.${key}`) : label
+}
+
+function workerStatus(value, t) {
+  const status = String(value || 'ACTIVE').toUpperCase()
+  if (status === 'ACTIVE') return t('workersPage.active')
+  if (status === 'INACTIVE') return t('workersPage.inactive')
+  return value
+}
+
+function workerCell(label, item, render, t) {
+  if (label === 'Status') return workerStatus(item.status, t)
+  if (label === 'Ejo Heza') return t(item.ejo_heza ? 'common.yes' : 'common.no')
+  if (label === 'Mutuelle') return t(item.mutuelle_de_sante ? 'common.yes' : 'common.no')
+  return render(item)
+}
+
+function payrollGuidanceMessage(guidance, t) {
+  if (guidance.last_calculated_period && guidance.suggested_period) {
+    return t('payrollPage.priorPeriodMessage', {
+      start: guidance.last_calculated_period.start_date,
+      end: guidance.last_calculated_period.end_date,
+      nextStart: guidance.suggested_period.start_date,
+      nextEnd: guidance.suggested_period.end_date,
+    })
+  }
+  if (!guidance.suggested_period) {
+    return guidance.message?.startsWith('No workers')
+      ? t('payrollPage.noWorkers')
+      : t('payrollPage.noRecordedWork')
+  }
+  return t('payrollPage.firstPeriodMessage', { date: guidance.suggested_period.start_date })
+}
+
+function payrollPeriodLabel(payroll, t) {
+  return payroll.payroll_frequency === 'BIWEEKLY'
+    ? t('payrollPage.dateRange', { start: payroll.payroll_period_start, end: payroll.payroll_period_end })
+    : `${payroll.payroll_month}/${payroll.payroll_year}`
+}
+
+const payrollStatusKeys = {
+  GENERATED: 'statusGenerated', MANAGER_APPROVED: 'statusManagerApproved',
+  OWNER_APPROVED: 'statusOwnerApproved', CHANGES_REQUESTED: 'statusChangesRequested',
+  REJECTED: 'statusRejected', APPROVED: 'statusApproved', PAID: 'statusPaid',
+  FAILED: 'statusFailed', PROCESSING: 'statusProcessing', PENDING: 'statusPending',
+}
 
 const resourceConfig = {
   companies: {
@@ -558,6 +638,12 @@ function staffConfig(title, endpoint, label, Icon) {
 export default function ManagementPage({ resource }) {
   const config = resourceConfig[resource]
   const { user } = useAuth()
+  const { t } = useLanguage()
+  const currentTranslate = useRef(t)
+  currentTranslate.current = t
+  const isPayroll = resource === 'payrolls'
+  const isWorkers = resource === 'workers'
+  const visibleLabel = (label) => isPayroll ? payrollLabel(label, t) : isWorkers ? workerLabel(label, t) : label
   const { managerId, managers } = useOwnerManagerScope()
   const [items, setItems] = useState([])
   const [related, setRelated] = useState({ companies: [], positions: [], employees: [], managers: [] })
@@ -618,7 +704,7 @@ export default function ManagementPage({ resource }) {
       })
       setRelated(nextRelated)
     } catch (error) {
-      toast.error(error.response?.data?.message || `Failed to load ${config.title.toLowerCase()}`)
+      toast.error(error.response?.data?.message || (isPayroll ? t('payrollPage.loadFailed') : isWorkers ? currentTranslate.current('workersPage.loadFailed') : `Failed to load ${config.title.toLowerCase()}`))
     } finally {
       setLoading(false)
     }
@@ -687,7 +773,7 @@ export default function ManagementPage({ resource }) {
     return managerScopedItems.filter((item) => JSON.stringify(item).toLowerCase().includes(term))
   }, [managerScopedItems, search])
 
-  const managerScopeName = managerId ? managers.find((manager) => manager.user_id === managerId)?.name || 'Selected manager' : 'All managers'
+  const managerScopeName = managerId ? managers.find((manager) => manager.user_id === managerId)?.name || (isPayroll ? t('payrollPage.selectedManager') : isWorkers ? t('workersPage.selectedManager') : 'Selected manager') : (isPayroll || isWorkers ? t('navigation.allManagers') : 'All managers')
   const scopedAmount = useMemo(() => managerScopedItems.reduce((total, item) => total + Number(item.net_salary ?? item.amount ?? item.total_amount ?? 0), 0), [managerScopedItems])
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize))
   const pagedItems = useMemo(() => {
@@ -759,15 +845,15 @@ export default function ManagementPage({ resource }) {
     try {
       if (editing) {
         await api.put(`${config.endpoint}/${editing[config.idKey]}`, payload())
-        toast.success(`${singular(config.title)} updated`)
+        toast.success(isPayroll ? t('payrollPage.updated') : isWorkers ? t('workersPage.updated') : `${singular(config.title)} updated`)
       } else {
         await api.post(config.createEndpoint || config.endpoint, payload())
-        toast.success(`${singular(config.title)} created`)
+        toast.success(isPayroll ? t('payrollPage.generatedOne') : isWorkers ? t('workersPage.created') : `${singular(config.title)} created`)
       }
       resetForm()
       loadData()
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Save failed')
+      toast.error(error.response?.data?.message || (isPayroll ? t('payrollPage.saveFailed') : isWorkers ? t('workersPage.saveFailed') : 'Save failed'))
     } finally {
       setSaving(false)
     }
@@ -775,19 +861,19 @@ export default function ManagementPage({ resource }) {
 
   const generatePayrollForAll = async () => {
     if (!form.payroll_period_start || !form.payroll_period_end) {
-      toast.error('Choose the 14-day payroll start and end dates first.')
+      toast.error(t('payrollPage.chooseBiweeklyDates'))
       return
     }
-    if (!window.confirm(`Generate payroll for every eligible worker from ${form.payroll_period_start} to ${form.payroll_period_end}? Existing or overlapping payroll periods will be skipped.`)) return
+    if (!window.confirm(t('payrollPage.batchConfirm', { start: form.payroll_period_start, end: form.payroll_period_end }))) return
     setBatchSaving(true)
     setBatchResult(null)
     try {
       const response = await api.post('/payroll/generate-all', payload())
       setBatchResult(response.data?.data || {})
-      toast.success(response.data?.message || 'Payroll batch completed.')
+      toast.success(response.data?.message || t('payrollPage.batchCompleted'))
       loadData()
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Payroll batch failed')
+      toast.error(error.response?.data?.message || t('payrollPage.batchFailed'))
     } finally {
       setBatchSaving(false)
     }
@@ -795,19 +881,19 @@ export default function ManagementPage({ resource }) {
 
   const generateFlexibleWeeklyPayroll = async () => {
     if (!flexiblePayrollPeriod.start || !flexiblePayrollPeriod.end) {
-      toast.error('Choose the 7-calendar-day flexible payroll start and end dates first.')
+      toast.error(t('payrollPage.chooseWeeklyDates'))
       return
     }
-    if (!window.confirm(`Generate weekly payroll for flexible workers from ${flexiblePayrollPeriod.start} to ${flexiblePayrollPeriod.end}? Their actual flexible-work entries determine their pay.`)) return
+    if (!window.confirm(t('payrollPage.flexibleConfirm', { start: flexiblePayrollPeriod.start, end: flexiblePayrollPeriod.end }))) return
     setBatchSaving(true)
     setBatchResult(null)
     try {
       const response = await api.post('/payroll/generate-flexible-weekly', { payroll_frequency: 'WEEKLY', payroll_period_start: flexiblePayrollPeriod.start, payroll_period_end: flexiblePayrollPeriod.end })
       setBatchResult(response.data?.data || {})
-      toast.success(response.data?.message || 'Flexible weekly payroll completed.')
+      toast.success(response.data?.message || t('payrollPage.flexibleCompleted'))
       loadData()
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Flexible weekly payroll failed')
+      toast.error(error.response?.data?.message || t('payrollPage.flexibleFailed'))
     } finally {
       setBatchSaving(false)
     }
@@ -830,13 +916,13 @@ export default function ManagementPage({ resource }) {
   }
 
   const deleteItem = async (item) => {
-    if (!window.confirm(`Remove this ${singular(config.title).toLowerCase()}?`)) return
+    if (!window.confirm(isPayroll ? t('payrollPage.confirmRemove') : isWorkers ? t('workersPage.confirmRemove') : `Remove this ${singular(config.title).toLowerCase()}?`)) return
     try {
       await api.delete(`${config.endpoint}/${item[config.idKey]}`)
-      toast.success(`${singular(config.title)} removed`)
+      toast.success(isPayroll ? t('payrollPage.removed') : isWorkers ? t('workersPage.removed') : `${singular(config.title)} removed`)
       loadData()
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Remove failed')
+      toast.error(error.response?.data?.message || (isPayroll ? t('payrollPage.removeFailed') : isWorkers ? t('workersPage.removeFailed') : 'Remove failed'))
     }
   }
 
@@ -845,7 +931,9 @@ export default function ManagementPage({ resource }) {
       setReportDetail(item)
       return
     }
-    if (action.confirm && !window.confirm(action.confirm)) return
+    const actionLabel = isPayroll ? visibleLabel(action.label) : action.label
+    const confirmKey = isPayroll ? payrollConfirmKeys[action.confirm] : null
+    if (action.confirm && !window.confirm(confirmKey ? t(`payrollPage.${confirmKey}`) : action.confirm)) return
     let comments
     if (action.commentsPrompt) {
       comments = window.prompt(action.commentsPrompt)
@@ -862,10 +950,10 @@ export default function ManagementPage({ resource }) {
         return
       }
       const result = await action.run(item, comments)
-      toast.success(result?.data?.message || `${action.label} complete`)
+      toast.success(result?.data?.message || (isPayroll ? t('payrollPage.actionComplete', { action: actionLabel }) : `${action.label} complete`))
       loadData()
     } catch (error) {
-      toast.error(error.response?.data?.message || `${action.label} failed`)
+      toast.error(error.response?.data?.message || (isPayroll ? t('payrollPage.actionFailed', { action: actionLabel }) : `${action.label} failed`))
     }
   }
 
@@ -878,8 +966,8 @@ export default function ManagementPage({ resource }) {
               <Icon size={24} />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">{config.title}</h1>
-              <p className="mt-1 max-w-2xl text-sm text-slate-500">{config.subtitle}</p>
+              <h1 className="text-2xl font-bold text-slate-900">{visibleLabel(config.title)}</h1>
+              <p className="mt-1 max-w-2xl text-sm text-slate-500">{isPayroll ? t('payrollPage.subtitle') : isWorkers ? t('workersPage.subtitle') : config.subtitle}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -908,15 +996,15 @@ export default function ManagementPage({ resource }) {
               className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               <RefreshCw size={16} />
-              Refresh
+              {isPayroll ? t('payrollPage.refresh') : isWorkers ? t('workersPage.refresh') : 'Refresh'}
             </button>
           </div>
         </header>
 
         {user?.role_name === 'OWNER' && ['workers', 'payrolls', 'advances', 'payments', 'reports', 'accountants'].includes(resource) && (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-100 bg-amber-50/60 px-4 py-3 text-sm">
-            <p className="text-slate-700"><span className="font-semibold">Manager scope:</span> {managerScopeName}</p>
-            <p className="text-slate-700"><span className="font-semibold">Records:</span> {managerScopedItems.length}{['payrolls', 'advances', 'payments'].includes(resource) ? ` · Total: ${Number(scopedAmount).toLocaleString()} RWF` : ''}</p>
+            <p className="text-slate-700"><span className="font-semibold">{isPayroll ? t('payrollPage.scope') : isWorkers ? t('workersPage.scope') : 'Manager scope'}:</span> {managerScopeName}</p>
+            <p className="text-slate-700"><span className="font-semibold">{isPayroll ? t('payrollPage.records') : isWorkers ? t('workersPage.records') : 'Records'}:</span> {managerScopedItems.length}{['payrolls', 'advances', 'payments'].includes(resource) ? ` · ${isPayroll ? t('payrollPage.total') : 'Total'}: ${Number(scopedAmount).toLocaleString()} RWF` : ''}</p>
           </section>
         )}
 
@@ -928,9 +1016,9 @@ export default function ManagementPage({ resource }) {
               <div className="mb-5 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    {editing ? 'Editing' : 'Create'}
+                    {isPayroll ? (editing ? t('payrollPage.editing') : t('payrollPage.create')) : isWorkers ? (editing ? t('workersPage.editing') : t('workersPage.create')) : (editing ? 'Editing' : 'Create')}
                   </p>
-                  <h2 className="mt-1 text-lg font-semibold text-slate-900">{singular(config.title)} Details</h2>
+                  <h2 className="mt-1 text-lg font-semibold text-slate-900">{isPayroll ? t('payrollPage.details') : isWorkers ? t('workersPage.details') : `${singular(config.title)} Details`}</h2>
                 </div>
                 {editing && (
                   <button type="button" onClick={resetForm} className="rounded-md p-2 text-slate-400 hover:bg-slate-100">
@@ -950,11 +1038,14 @@ export default function ManagementPage({ resource }) {
                   return (
                     <Field
                       key={field}
-                      label={label}
+                      label={visibleLabel(label)}
                       type={type}
                       value={form[field] ?? ''}
                       required={required}
                       related={related}
+                      t={t}
+                      payroll={isPayroll}
+                      workers={isWorkers}
                       onChange={(value) => setField(field, value)}
                     />
                   )
@@ -963,18 +1054,18 @@ export default function ManagementPage({ resource }) {
 
               {config.endpoint === '/workers' && !editing && (
                 <p className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-                  Worker code is generated automatically from the assigned manager and position, for example <strong>GRA-MIN-001</strong>.
+                  {t('workersPage.codeNotice', { code: 'GRA-MIN-001' })}
                 </p>
               )}
 
               {config.endpoint === '/payroll' && !editing && (
                 <div className={`mt-4 rounded-md border p-4 text-sm ${payrollGuidance?.error ? 'border-red-200 bg-red-50 text-red-800' : 'border-blue-200 bg-blue-50 text-blue-950'}`}>
-                  {payrollGuidance?.error ? <p>{payrollGuidance.error}</p> : !payrollGuidance ? <p>Checking recorded attendance and the last calculated payroll period…</p> : <>
-                    <p className="font-semibold">Payroll date reminder</p>
-                    <p className="mt-1">{payrollGuidance.message}</p>
-                    {payrollGuidance.last_calculated_period && <p className="mt-2 font-medium">Last calculated: {payrollGuidance.last_calculated_period.start_date} to {payrollGuidance.last_calculated_period.end_date}</p>}
-                    {payrollGuidance.suggested_period && <p className="mt-1 font-medium">Next valid period: {payrollGuidance.suggested_period.start_date} to {payrollGuidance.suggested_period.end_date} (14 calendar days; Sundays are not paid).</p>}
-                    <p className="mt-2 text-xs">Payroll formula: worked days × daily rate − advances − worker consumptions. A full 14-day period has a maximum of 12 paid workdays.</p>
+                  {payrollGuidance?.error ? <p>{payrollGuidance.error === 'Could not load payroll date guidance.' ? t('payrollPage.guidanceLoadFailed') : payrollGuidance.error}</p> : !payrollGuidance ? <p>{t('payrollPage.checkingGuidance')}</p> : <>
+                    <p className="font-semibold">{t('payrollPage.dateReminder')}</p>
+                    <p className="mt-1">{payrollGuidanceMessage(payrollGuidance, t)}</p>
+                    {payrollGuidance.last_calculated_period && <p className="mt-2 font-medium">{t('payrollPage.lastCalculated', { start: payrollGuidance.last_calculated_period.start_date, end: payrollGuidance.last_calculated_period.end_date })}</p>}
+                    {payrollGuidance.suggested_period && <p className="mt-1 font-medium">{t('payrollPage.nextValid', { start: payrollGuidance.suggested_period.start_date, end: payrollGuidance.suggested_period.end_date })} {t('payrollPage.nextValidNote')}</p>}
+                    <p className="mt-2 text-xs">{t('payrollPage.formulaNote')}</p>
                   </>}
                 </div>
               )}
@@ -1010,7 +1101,7 @@ export default function ManagementPage({ resource }) {
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
               >
                 {editing ? <Save size={16} /> : <Plus size={16} />}
-                {saving ? 'Saving...' : editing ? 'Save Changes' : config.createLabel}
+                {saving ? (isPayroll ? t('payrollPage.saving') : isWorkers ? t('workersPage.saving') : 'Saving...') : editing ? (isPayroll ? t('payrollPage.save') : isWorkers ? t('workersPage.save') : 'Save Changes') : visibleLabel(config.createLabel)}
               </button>
 
               {config.endpoint === '/advances' && !editing && (
@@ -1027,22 +1118,22 @@ export default function ManagementPage({ resource }) {
 
               {config.endpoint === '/payroll' && !editing && form.payroll_frequency === 'BIWEEKLY' && (
                 <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
-                  <p className="text-sm font-semibold text-blue-950">Batch payroll for all eligible workers</p>
-                  <p className="mt-1 text-xs text-blue-800">Use the selected 14-day dates above. This payroll is for fixed workers with recorded attendance only. Existing or overlapping periods are skipped.</p>
+                  <p className="text-sm font-semibold text-blue-950">{t('payrollPage.batchTitle')}</p>
+                  <p className="mt-1 text-xs text-blue-800">{t('payrollPage.batchDescription')}</p>
                   <button type="button" disabled={batchSaving || saving} onClick={generatePayrollForAll} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-blue-700 bg-white px-4 py-2.5 text-sm font-semibold text-blue-800 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60">
                     <Users size={16} />
-                    {batchSaving ? 'Calculating all workers…' : 'Generate payroll for all workers'}
+                    {batchSaving ? t('payrollPage.calculatingWorkers') : t('payrollPage.generateAllWorkers')}
                   </button>
-                  {batchResult && <div className="mt-3 space-y-2 text-xs"><p className="font-semibold text-blue-950">Generated: {batchResult.generated?.length || 0} · Already calculated / no work: {batchResult.skipped?.length || 0} · Needs attention: {batchResult.failed?.length || 0}</p>{batchResult.failed?.length > 0 && <ul className="max-h-32 space-y-1 overflow-y-auto rounded border border-red-200 bg-red-50 p-2 text-red-800">{batchResult.failed.map((row) => <li key={row.employee_id}><strong>{row.employee_code} {row.employee_name}:</strong> {row.reason}</li>)}</ul>}</div>}
+                  {batchResult && <div className="mt-3 space-y-2 text-xs"><p className="font-semibold text-blue-950">{t('payrollPage.generated', { count: batchResult.generated?.length || 0 })} · {t('payrollPage.skipped', { count: batchResult.skipped?.length || 0 })} · {t('payrollPage.needsAttention', { count: batchResult.failed?.length || 0 })}</p>{batchResult.failed?.length > 0 && <ul className="max-h-32 space-y-1 overflow-y-auto rounded border border-red-200 bg-red-50 p-2 text-red-800">{batchResult.failed.map((row) => <li key={row.employee_id}><strong>{row.employee_code} {row.employee_name}:</strong> {row.reason}</li>)}</ul>}</div>}
                 </div>
               )}
 
               {config.endpoint === '/payroll' && !editing && form.payroll_frequency === 'BIWEEKLY' && (
                 <div className="mt-3 rounded-lg border border-cyan-200 bg-cyan-50 p-3">
-                  <p className="text-sm font-semibold text-cyan-950">Flexible workers — weekly payroll only</p>
-                  <p className="mt-1 text-xs text-cyan-800">Flexible workers have no advances and are paid from the real daily rates saved in their flexible-work entries (up to six worked days in the week).</p>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2"><label className="text-xs font-semibold text-cyan-900">Weekly start<input required type="date" value={flexiblePayrollPeriod.start} onChange={(event) => setFlexiblePayrollPeriod((current) => ({ ...current, start: event.target.value }))} className="mt-1 w-full rounded-md border border-cyan-200 bg-white px-3 py-2 text-sm text-slate-900" /></label><label className="text-xs font-semibold text-cyan-900">Weekly end (7th day)<input required type="date" value={flexiblePayrollPeriod.end} onChange={(event) => setFlexiblePayrollPeriod((current) => ({ ...current, end: event.target.value }))} className="mt-1 w-full rounded-md border border-cyan-200 bg-white px-3 py-2 text-sm text-slate-900" /></label></div>
-                  <button type="button" disabled={batchSaving || saving} onClick={generateFlexibleWeeklyPayroll} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-cyan-700 bg-white px-4 py-2.5 text-sm font-semibold text-cyan-800 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-60"><Users size={16} />{batchSaving ? 'Calculating flexible payroll…' : 'Generate weekly payroll for flexible workers'}</button>
+                  <p className="text-sm font-semibold text-cyan-950">{t('payrollPage.flexibleTitle')}</p>
+                  <p className="mt-1 text-xs text-cyan-800">{t('payrollPage.flexibleDescription')}</p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2"><label className="text-xs font-semibold text-cyan-900">{t('payrollPage.weeklyStart')}<input required type="date" value={flexiblePayrollPeriod.start} onChange={(event) => setFlexiblePayrollPeriod((current) => ({ ...current, start: event.target.value }))} className="mt-1 w-full rounded-md border border-cyan-200 bg-white px-3 py-2 text-sm text-slate-900" /></label><label className="text-xs font-semibold text-cyan-900">{t('payrollPage.weeklyEnd')}<input required type="date" value={flexiblePayrollPeriod.end} onChange={(event) => setFlexiblePayrollPeriod((current) => ({ ...current, end: event.target.value }))} className="mt-1 w-full rounded-md border border-cyan-200 bg-white px-3 py-2 text-sm text-slate-900" /></label></div>
+                  <button type="button" disabled={batchSaving || saving} onClick={generateFlexibleWeeklyPayroll} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-cyan-700 bg-white px-4 py-2.5 text-sm font-semibold text-cyan-800 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-60"><Users size={16} />{batchSaving ? t('payrollPage.calculatingFlexible') : t('payrollPage.generateFlexible')}</button>
                 </div>
               )}
             </form>
@@ -1051,27 +1142,28 @@ export default function ManagementPage({ resource }) {
           <div className="rounded-lg border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-3 border-b border-slate-200 p-5 md:flex-row md:items-center md:justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-slate-900">{config.title} Data</h2>
-                <p className="text-sm text-slate-500">{filteredItems.length} records found</p>
+                <h2 className="text-lg font-semibold text-slate-900">{isPayroll ? t('payrollPage.tableData') : isWorkers ? t('workersPage.tableData') : `${config.title} Data`}</h2>
+                <p className="text-sm text-slate-500">{isPayroll ? t('payrollPage.recordsFound', { count: filteredItems.length }) : isWorkers ? t('workersPage.recordsFound', { count: filteredItems.length }) : `${filteredItems.length} records found`}</p>
               </div>
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder={`Search ${config.title.toLowerCase()}...`}
+                placeholder={isPayroll ? t('payrollPage.searchPlaceholder') : isWorkers ? t('workersPage.searchPlaceholder') : `Search ${config.title.toLowerCase()}...`}
                 className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-amber-400 md:w-72"
               />
             </div>
 
             <div className="overflow-x-auto">
               {loading ? (
-                <p className="p-5 text-sm text-slate-500">Loading...</p>
+                <p className="p-5 text-sm text-slate-500">{isPayroll ? t('payrollPage.loading') : isWorkers ? t('workersPage.loading') : 'Loading...'}</p>
               ) : filteredItems.length === 0 ? (
-                <p className="p-5 text-sm text-slate-500">No records available.</p>
+                <p className="p-5 text-sm text-slate-500">{isPayroll ? t('payrollPage.noRecords') : isWorkers ? t('workersPage.noRecords') : 'No records available.'}</p>
               ) : resource === 'payrolls' ? (
                 <PayrollPeriodTables
                   items={filteredItems}
                   config={config}
                   user={user}
+                  t={t}
                   runAction={runAction}
                   deleteItem={deleteItem}
                   canCreateResource={canCreateResource}
@@ -1081,16 +1173,16 @@ export default function ManagementPage({ resource }) {
                   <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-400">
                     <tr>
                       {config.columns.map(([label]) => (
-                        <th key={label} className="px-4 py-3 font-semibold">{label}</th>
+                        <th key={label} className="px-4 py-3 font-semibold">{isWorkers ? workerLabel(label, t) : label}</th>
                       ))}
-                      <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                      <th className="px-4 py-3 text-right font-semibold">{isWorkers ? t('workersPage.actions') : 'Actions'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {pagedItems.map((item, itemIndex) => (
                       <tr key={rowKey(item, config.idKey, itemIndex)} className="transition hover:bg-slate-50/70">
                         {config.columns.map(([label, render]) => (
-                          <td key={label} className="px-4 py-3 text-slate-700">{render(item)}</td>
+                          <td key={label} className="px-4 py-3 text-slate-700">{isWorkers ? workerCell(label, item, render, t) : render(item)}</td>
                         ))}
                         <td className="px-4 py-3">
                           <div className="flex justify-end gap-2">
@@ -1116,7 +1208,8 @@ export default function ManagementPage({ resource }) {
                                 type="button"
                                 onClick={() => beginEdit(item)}
                                 className="rounded-md p-2 text-slate-400 transition hover:bg-cyan-50 hover:text-cyan-700"
-                                aria-label="Edit"
+                                aria-label={isWorkers ? t('workersPage.edit') : 'Edit'}
+                                title={isWorkers ? t('workersPage.edit') : 'Edit'}
                               >
                                 <Pencil size={16} />
                               </button>
@@ -1126,7 +1219,8 @@ export default function ManagementPage({ resource }) {
                                 type="button"
                                 onClick={() => deleteItem(item)}
                                 className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
-                                aria-label="Remove"
+                                aria-label={isWorkers ? t('workersPage.remove') : 'Remove'}
+                                title={isWorkers ? t('workersPage.remove') : 'Remove'}
                               >
                                 <Trash2 size={16} />
                               </button>
@@ -1143,7 +1237,7 @@ export default function ManagementPage({ resource }) {
             {!loading && resource !== 'payrolls' && filteredItems.length > pageSize && (
               <div className="flex flex-col gap-3 border-t border-slate-200 p-4 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
                 <span>
-                  Page {page} of {totalPages}
+                  {isWorkers ? t('workersPage.pageOf', { page, pages: totalPages }) : `Page ${page} of ${totalPages}`}
                 </span>
                 <div className="flex gap-2">
                   <button
@@ -1152,7 +1246,7 @@ export default function ManagementPage({ resource }) {
                     onClick={() => setPage((current) => Math.max(1, current - 1))}
                     className="rounded-md border border-slate-200 px-3 py-1.5 font-semibold disabled:opacity-50"
                   >
-                    Previous
+                    {isWorkers ? t('workersPage.previous') : 'Previous'}
                   </button>
                   <button
                     type="button"
@@ -1160,7 +1254,7 @@ export default function ManagementPage({ resource }) {
                     onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                     className="rounded-md border border-slate-200 px-3 py-1.5 font-semibold disabled:opacity-50"
                   >
-                    Next
+                    {isWorkers ? t('workersPage.next') : 'Next'}
                   </button>
                 </div>
               </div>
@@ -1180,8 +1274,8 @@ export default function ManagementPage({ resource }) {
   )
 }
 
-function Field({ label, type, value, onChange, required, related }) {
-  if (type === 'paymenttype') return <label className="block md:col-span-2 lg:col-span-1"><span className="mb-1 block text-sm font-medium text-slate-700">{label}</span><select value={value || 'FIXED_DAILY'} onChange={(event) => onChange(event.target.value)} className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"><option value="FIXED_DAILY">Permanent worker — fixed daily rate</option><option value="FLEXIBLE_DAILY">Flexible worker — rate entered for each worked day</option></select></label>
+function Field({ label, type, value, onChange, required, related, t, payroll = false, workers = false }) {
+  if (type === 'paymenttype') return <label className="block md:col-span-2 lg:col-span-1"><span className="mb-1 block text-sm font-medium text-slate-700">{label}</span><select value={value || 'FIXED_DAILY'} onChange={(event) => onChange(event.target.value)} className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"><option value="FIXED_DAILY">{workers ? t('workersPage.fixedPayment') : 'Permanent worker — fixed daily rate'}</option><option value="FLEXIBLE_DAILY">{workers ? t('workersPage.flexiblePayment') : 'Flexible worker — rate entered for each worked day'}</option></select></label>
   if (type === 'textarea') {
     return (
       <label className="block md:col-span-2 lg:col-span-1">
@@ -1197,16 +1291,16 @@ function Field({ label, type, value, onChange, required, related }) {
     )
   }
 
-  if (type === 'company') return <SelectField label={label} value={value} onChange={onChange} required={required} options={related.companies} idKey="company_id" labelKey="company_name" />
-  if (type === 'position') return <SelectField label={label} value={value} onChange={onChange} required={required} options={related.positions} idKey="position_id" labelKey="position_name" />
-  if (type === 'manager') return <SelectField label={label} value={value} onChange={onChange} required={required} options={related.managers} idKey="user_id" labelKey={(item) => `${item.employees?.first_name || ''} ${item.employees?.last_name || ''}`.trim() || item.username} />
-  if (type === 'employee') return <SelectField label={label} value={value} onChange={onChange} required={required} options={related.employees} idKey="employee_id" labelKey={(item) => `${item.employee_code || ''} ${item.first_name || ''} ${item.last_name || ''}`.trim()} />
+  if (type === 'company') return <SelectField label={label} value={value} onChange={onChange} required={required} options={related.companies} idKey="company_id" labelKey="company_name" t={t} placeholder={workers ? t('workersPage.selectCompany') : undefined} />
+  if (type === 'position') return <SelectField label={label} value={value} onChange={onChange} required={required} options={related.positions} idKey="position_id" labelKey="position_name" t={t} placeholder={workers ? t('workersPage.selectPosition') : undefined} />
+  if (type === 'manager') return <SelectField label={label} value={value} onChange={onChange} required={required} options={related.managers} idKey="user_id" labelKey={(item) => `${item.employees?.first_name || ''} ${item.employees?.last_name || ''}`.trim() || item.username} t={t} placeholder={workers ? t('workersPage.selectManager') : undefined} />
+  if (type === 'employee') return <SelectField label={label} value={value} onChange={onChange} required={required} options={related.employees} idKey="employee_id" labelKey={(item) => `${item.employee_code || ''} ${item.first_name || ''} ${item.last_name || ''}`.trim()} t={t} payroll={payroll} />
   if (type === 'gender') {
     return (
       <SelectBase label={label} value={value} onChange={onChange} required={required}>
-        <option value="">Select gender</option>
-        <option value="MALE">Male</option>
-        <option value="FEMALE">Female</option>
+        <option value="">{workers ? t('workersPage.selectGender') : 'Select gender'}</option>
+        <option value="MALE">{workers ? t('workersPage.male') : 'Male'}</option>
+        <option value="FEMALE">{workers ? t('workersPage.female') : 'Female'}</option>
       </SelectBase>
     )
   }
@@ -1214,8 +1308,8 @@ function Field({ label, type, value, onChange, required, related }) {
   if (type === 'yesno') {
     return (
       <SelectBase label={label} value={value ? 'YES' : 'NO'} onChange={(selected) => onChange(selected === 'YES')} required={required}>
-        <option value="YES">Yes</option>
-        <option value="NO">No</option>
+        <option value="YES">{workers ? t('common.yes') : 'Yes'}</option>
+        <option value="NO">{workers ? t('common.no') : 'No'}</option>
       </SelectBase>
     )
   }
@@ -1223,8 +1317,8 @@ function Field({ label, type, value, onChange, required, related }) {
   if (type === 'frequency') {
     return (
       <SelectBase label={label} value={value} onChange={onChange} required={required}>
-        <option value="BIWEEKLY">Biweekly (14 days)</option>
-        <option value="MONTHLY">Monthly</option>
+        <option value="BIWEEKLY">{payroll ? t('payrollPage.biweeklyFrequency') : 'Biweekly (14 days)'}</option>
+        <option value="MONTHLY">{payroll ? t('payrollPage.monthlyFrequency') : 'Monthly'}</option>
       </SelectBase>
     )
   }
@@ -1266,10 +1360,10 @@ function Field({ label, type, value, onChange, required, related }) {
   )
 }
 
-function SelectField({ label, value, onChange, required, options, idKey, labelKey }) {
+function SelectField({ label, value, onChange, required, options, idKey, labelKey, t, payroll = false, placeholder }) {
   return (
     <SelectBase label={label} value={value} onChange={onChange} required={required}>
-      <option value="">Select {label.toLowerCase()}</option>
+      <option value="">{placeholder || (payroll ? t('payrollPage.chooseEmployee') : `Select ${label.toLowerCase()}`)}</option>
       {options.map((item, index) => (
         <option key={`${item[idKey] ?? 'option'}-${index}`} value={item[idKey] ?? ''}>
           {typeof labelKey === 'function' ? labelKey(item) : item[labelKey]}
@@ -1354,7 +1448,7 @@ async function downloadPaymentReport() {
   window.URL.revokeObjectURL(url)
 }
 
-function PayrollPeriodTables({ items, config, user, runAction, deleteItem, canCreateResource }) {
+function PayrollPeriodTables({ items, config, user, runAction, deleteItem, canCreateResource, t }) {
   const groups = Object.values(items.reduce((all, payroll) => {
     const period = payroll.payroll_frequency === 'BIWEEKLY'
       ? `${payroll.payroll_period_start} to ${payroll.payroll_period_end}`
@@ -1373,18 +1467,70 @@ function PayrollPeriodTables({ items, config, user, runAction, deleteItem, canCr
     net: sum.net + Number(row.net_salary || 0),
   }), { days: 0, gross: 0, advances: 0, consumptions: 0, net: 0 })
 
-  return <div className="space-y-6 p-5">
-    {groups.map((group) => {
-      const total = totals(group.rows)
-      return <section key={group.key} className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-100 bg-blue-50 px-5 py-4">
-          <div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Payroll period</p><h3 className="mt-1 text-lg font-bold text-slate-900">{group.period}</h3></div>
-          <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-blue-800 ring-1 ring-blue-200">{group.rows.length} worker{group.rows.length === 1 ? '' : 's'}</span>
-        </div>
-        <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-400"><tr>{config.columns.map(([label]) => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}<th className="px-4 py-3 text-right font-semibold">Actions</th></tr></thead><tbody className="divide-y divide-slate-100">{group.rows.map((item, index) => <tr key={rowKey(item, config.idKey, index)} className="transition hover:bg-slate-50/70">{config.columns.map(([label, render]) => <td key={label} className="px-4 py-3 text-slate-700">{render(item)}</td>)}<td className="px-4 py-3"><div className="flex justify-end gap-2">{(config.actions || []).filter((action) => !action.roles || action.roles.includes(user?.role_name)).filter((action) => !action.show || action.show(item)).map((action) => { const ActionIcon = action.icon; return <button key={action.label} type="button" onClick={() => runAction(action, item)} title={action.label} className="rounded-md p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-700"><ActionIcon size={16} /></button> })}{canCreateResource && <button type="button" onClick={() => deleteItem(item)} className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600" aria-label="Remove payroll"><Trash2 size={16} /></button>}</div></td></tr>)}</tbody><tfoot className="border-t-2 border-blue-200 bg-blue-50 text-sm font-bold text-blue-950"><tr><td className="px-4 py-3">Period total</td><td className="px-4 py-3">{group.period}</td><td className="px-4 py-3">{total.days} days</td><td className="px-4 py-3">—</td><td className="px-4 py-3">{total.gross.toLocaleString()} RWF</td><td className="px-4 py-3 text-red-700">−{total.advances.toLocaleString()} RWF</td><td className="px-4 py-3 text-amber-700">−{total.consumptions.toLocaleString()} RWF</td><td className="px-4 py-3 text-cyan-800">{total.net.toLocaleString()} RWF</td><td className="px-4 py-3">—</td><td className="px-4 py-3">—</td><td className="px-4 py-3">—</td><td className="px-4 py-3">—</td></tr></tfoot></table></div>
-      </section>
-    })}
-  </div>
+  return (
+    <div className="space-y-6 p-5">
+      {groups.map((group) => {
+        const total = totals(group.rows)
+        return (
+          <section key={group.key} className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-100 bg-blue-50 px-5 py-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{t('payrollPage.periodLabel')}</p>
+                <h3 className="mt-1 text-lg font-bold text-slate-900">{payrollPeriodLabel(group.rows[0], t)}</h3>
+              </div>
+              <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-blue-800 ring-1 ring-blue-200">
+                {t(group.rows.length === 1 ? 'payrollPage.workerCountOne' : 'payrollPage.workerCountMany', { count: group.rows.length })}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-400">
+                  <tr>
+                    {config.columns.map(([label]) => <th key={label} className="px-4 py-3 font-semibold">{payrollLabel(label, t)}</th>)}
+                    <th className="px-4 py-3 text-right font-semibold">{t('payrollPage.actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {group.rows.map((item, index) => (
+                    <tr key={rowKey(item, config.idKey, index)} className="transition hover:bg-slate-50/70">
+                      {config.columns.map(([label, render]) => (
+                        <td key={label} className="px-4 py-3 text-slate-700">
+                          {label === 'Period' ? payrollPeriodLabel(item, t) : label === 'Days' ? `${item.days_worked ?? 0} ${t('payrollPage.workedDays')}` : label === 'Approval' ? statusBadge(item.approval_status || 'GENERATED', t, true) : label === 'Payment' ? statusBadge(item.payment_status || 'GENERATED', t, true) : render(item)}
+                        </td>
+                      ))}
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          {(config.actions || []).filter((action) => !action.roles || action.roles.includes(user?.role_name)).filter((action) => !action.show || action.show(item)).map((action) => {
+                            const ActionIcon = action.icon
+                            const label = payrollLabel(action.label, t)
+                            return <button key={action.label} type="button" onClick={() => runAction(action, item)} title={label} aria-label={label} className="rounded-md p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-700"><ActionIcon size={16} /></button>
+                          })}
+                          {canCreateResource && <button type="button" onClick={() => deleteItem(item)} className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600" aria-label={t('payrollPage.remove')} title={t('payrollPage.remove')}><Trash2 size={16} /></button>}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2 border-blue-200 bg-blue-50 text-sm font-bold text-blue-950">
+                  <tr>
+                    <td className="px-4 py-3">{t('payrollPage.periodTotal')}</td>
+                    <td className="px-4 py-3">{payrollPeriodLabel(group.rows[0], t)}</td>
+                    <td className="px-4 py-3">{t(total.days === 1 ? 'payrollPage.dayCountOne' : 'payrollPage.dayCountMany', { count: total.days })}</td>
+                    <td className="px-4 py-3">—</td>
+                    <td className="px-4 py-3">{total.gross.toLocaleString()} RWF</td>
+                    <td className="px-4 py-3 text-red-700">−{total.advances.toLocaleString()} RWF</td>
+                    <td className="px-4 py-3 text-amber-700">−{total.consumptions.toLocaleString()} RWF</td>
+                    <td className="px-4 py-3 text-cyan-800">{total.net.toLocaleString()} RWF</td>
+                    <td className="px-4 py-3">—</td><td className="px-4 py-3">—</td><td className="px-4 py-3">—</td><td className="px-4 py-3">—</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
 }
 
 function ActivityTable({ title, headers, rows }) {
@@ -1426,7 +1572,7 @@ function PaymentBatches({ managerId, onPaid }) {
   return <section className="rounded-xl border border-blue-100 bg-blue-50/60 p-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-blue-700">Owner payment center</p><h2 className="mt-1 text-xl font-bold text-slate-900">Ready-to-pay totals</h2><p className="mt-1 text-sm text-slate-600">Only owner-approved records are included. Shopkeeper payments use each shopkeeper’s saved phone number.</p></div>{readiness && <div className={`mt-4 rounded-lg border p-3 text-sm ${readiness.live_payments_enabled ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}><strong>Payment provider: {readiness.provider}</strong> — {readiness.message}</div>}{loading ? <p className="mt-4 text-sm text-slate-500">Calculating payable totals…</p> : <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">{queues.map((queue) => { const total = queue.rows.reduce((sum, row) => sum + Number(queue.amount(row) || 0), 0); return <article key={queue.key} className="rounded-lg border border-white bg-white p-4 shadow-sm"><p className="text-sm font-semibold text-slate-700">{queue.label}</p><p className="mt-2 text-2xl font-bold text-blue-700">{total.toLocaleString()} RWF</p><p className="mt-1 text-xs text-slate-500">{queue.rows.length} record{queue.rows.length === 1 ? '' : 's'} ready</p><button disabled={!queue.rows.length || Boolean(paying)} onClick={() => pay(queue)} className="mt-4 w-full rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{paying === queue.key ? 'Paying…' : `Pay all ${queue.label.toLowerCase()}`}</button></article> })}</div>}</section>
 }
 
-function statusBadge(value) {
+function statusBadge(value, t, translatePayroll = false) {
   const status = String(value || '-')
   const tone = status.includes('PAID')
     ? 'bg-emerald-50 text-emerald-700 ring-emerald-100'
@@ -1440,7 +1586,7 @@ function statusBadge(value) {
 
   return (
     <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${tone}`}>
-      {status.replaceAll('_', ' ')}
+      {translatePayroll && payrollStatusKeys[status] ? t(`payrollPage.${payrollStatusKeys[status]}`) : status.replaceAll('_', ' ')}
     </span>
   )
 }

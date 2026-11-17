@@ -32,8 +32,28 @@ import { useAuth } from "../context/authStore";
 import AppSidebar from "./Appsidebar";
 import { useOwnerManagerScope } from '../context/OwnerManagerScope';
 import OwnerManagerSelector from '../components/OwnerManagerSelector';
+import { useLanguage } from '../context/LanguageContext';
 
-const buildWeeklyChartData = (records = []) => {
+const attendanceStatusText = (status, t) => {
+    const keys = {
+        PRESENT: 'status.present',
+        ABSENT: 'status.absent',
+        LATE: 'status.late',
+        LEAVE: 'status.leave',
+        SICK: 'attendancePage.sick',
+        HOLIDAY: 'attendancePage.holiday'
+    };
+    return keys[status] ? t(keys[status]) : status;
+};
+
+const correctionStatusText = (status, t) => {
+    if (status === 'PENDING_MANAGER') return t('status.pendingManager');
+    if (status === 'APPROVED') return t('status.approved');
+    if (status === 'REJECTED') return t('attendancePage.rejected');
+    return status?.replaceAll('_', ' ') || t('status.pending');
+};
+
+const buildWeeklyChartData = (records = [], locale = 'en-US') => {
     const today = new Date();
     const chartData = [];
 
@@ -52,7 +72,7 @@ const buildWeeklyChartData = (records = []) => {
         const leaveCount = dayRecords.filter((record) => record.attendance_status === "LEAVE").length;
 
         chartData.push({
-            label: date.toLocaleDateString("en", { weekday: "short" }),
+            label: date.toLocaleDateString(locale, { weekday: "short" }),
             total: presentCount,
             present: presentCount,
             absent: absentCount,
@@ -132,6 +152,8 @@ const rwf = (value) => `${Number(value || 0).toLocaleString()} RWF`;
 export default function AttendancePage() {
 
     const { user } = useAuth();
+    const { language, t } = useLanguage();
+    const locale = language === 'rw' ? 'rw-RW' : language === 'fr' ? 'fr-FR' : 'en-US';
     const { managerId, managers } = useOwnerManagerScope();
 
     const canManageAttendance = user?.role_name === "ACCOUNTANT";
@@ -311,7 +333,7 @@ export default function AttendancePage() {
         };
     }, [scopedAttendances]);
 
-    const scopedWeeklyAttendance = useMemo(() => buildWeeklyChartData(scopedAttendances), [scopedAttendances]);
+    const scopedWeeklyAttendance = useMemo(() => buildWeeklyChartData(scopedAttendances, locale), [scopedAttendances, locale]);
 
     const selectedPeriod = useMemo(() => attendancePeriodBounds(period, periodDate), [period, periodDate]);
     const periodAttendances = useMemo(() => scopedAttendances.filter((record) => record.attendance_date >= selectedPeriod.start && record.attendance_date <= selectedPeriod.end), [scopedAttendances, selectedPeriod]);
@@ -326,7 +348,7 @@ export default function AttendancePage() {
         };
     }, [periodAttendances]);
 
-    const selectedManagerName = managerId ? managers.find((manager) => manager.user_id === managerId)?.name || 'Selected manager' : 'All managers';
+    const selectedManagerName = managerId ? managers.find((manager) => manager.user_id === managerId)?.name || t('attendancePage.selectedManager') : t('ownerManagerSelector.allManagers');
 
     if (loading) {
 
@@ -334,7 +356,7 @@ export default function AttendancePage() {
 
             <div className="flex min-h-screen items-center justify-center bg-slate-50 text-lg text-slate-600">
 
-                Loading Attendance...
+                {t('attendancePage.loading')}
 
             </div>
 
@@ -373,9 +395,9 @@ export default function AttendancePage() {
 
                 {user?.role_name === 'OWNER' && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm text-slate-700">
-                        <span><strong>Manager scope:</strong> {selectedManagerName}</span>
+                        <span><strong>{t('attendancePage.managerScope')}:</strong> {selectedManagerName}</span>
                         <OwnerManagerSelector compact />
-                        <span><strong>Attendance records:</strong> {scopedAttendances.length}</span>
+                        <span><strong>{t('attendancePage.attendanceRecords')}:</strong> {scopedAttendances.length}</span>
                     </div>
                 )}
 
@@ -387,19 +409,19 @@ export default function AttendancePage() {
 
                         <p className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-700 ring-1 ring-amber-100">
 
-                            Attendance
+                            {t('attendancePage.eyebrow')}
 
                         </p>
 
                         <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">
 
-                            Attendance Management
+                            {t('attendancePage.title')}
 
                         </h1>
 
                         <p className="mt-2 max-w-2xl text-slate-500">
 
-                            {canManageAttendance ? "Use the daily worker register for fast attendance, or record a manual exception for an unusual shift." : "View company attendance records and today's attendance status."}
+                            {canManageAttendance ? t('attendancePage.accountantDescription') : t('attendancePage.managerDescription')}
 
                         </p>
 
@@ -417,7 +439,7 @@ export default function AttendancePage() {
 
                             <RefreshCw size={18} />
 
-                            Refresh
+                            {t('attendancePage.refresh')}
 
                         </button>
 
@@ -436,14 +458,14 @@ export default function AttendancePage() {
                 {(user?.role_name === 'ACCOUNTANT' || user?.role_name === 'MANAGER') && corrections.length > 0 && (
                     <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5 shadow-sm">
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div><p className="text-xs font-bold uppercase tracking-wider text-amber-700">Attendance corrections</p><h2 className="mt-1 text-xl font-bold text-slate-900">Manager review protects completed attendance</h2></div>
-                            <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-slate-700">{corrections.length} request(s)</span>
+                            <div><p className="text-xs font-bold uppercase tracking-wider text-amber-700">{t('attendancePage.correctionsTitle')}</p><h2 className="mt-1 text-xl font-bold text-slate-900">{t('attendancePage.correctionsSubtitle')}</h2></div>
+                            <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-slate-700">{t('attendancePage.requestCount', { count: corrections.length })}</span>
                         </div>
                         <div className="mt-4 space-y-3">
                             {corrections.map((request) => <div key={request.correction_request_id} className="flex flex-col gap-3 rounded-xl border border-amber-100 bg-white p-4 md:flex-row md:items-center md:justify-between">
-                                <div><p className="font-bold text-slate-900">{request?.attendance?.employees?.first_name} {request?.attendance?.employees?.last_name} · {request?.attendance?.attendance_date}</p><p className="mt-1 text-sm text-slate-600">Reason: {request.reason}</p><p className="mt-1 text-xs font-semibold text-slate-500">Status: {request.status.replaceAll('_', ' ')}</p></div>
-                                {user?.role_name === 'MANAGER' && request.status === 'PENDING_MANAGER' && <div className="flex gap-2"><button type="button" onClick={() => reviewAttendanceCorrection(request.correction_request_id, 'approve').then(refreshDashboard).catch((error) => alert(error.response?.data?.message || 'Could not approve correction'))} className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700">Approve correction</button><button type="button" onClick={() => { const comments = window.prompt('Reason for rejecting this correction (optional):', ''); reviewAttendanceCorrection(request.correction_request_id, 'reject', comments || '').then(refreshDashboard).catch((error) => alert(error.response?.data?.message || 'Could not reject correction')); }} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50">Reject</button></div>}
-                                {user?.role_name === 'ACCOUNTANT' && request.status === 'APPROVED' && <span className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">Approved — use the pencil to update</span>}
+                                <div><p className="font-bold text-slate-900">{request?.attendance?.employees?.first_name} {request?.attendance?.employees?.last_name} · {request?.attendance?.attendance_date}</p><p className="mt-1 text-sm text-slate-600">{t('attendancePage.reason')}: {request.reason}</p><p className="mt-1 text-xs font-semibold text-slate-500">{t('attendancePage.correctionStatus')}: {correctionStatusText(request.status, t)}</p></div>
+                                {user?.role_name === 'MANAGER' && request.status === 'PENDING_MANAGER' && <div className="flex gap-2"><button type="button" onClick={() => reviewAttendanceCorrection(request.correction_request_id, 'approve').then(refreshDashboard).catch((error) => alert(error.response?.data?.message || t('attendancePage.correctionApproveFailed')))} className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700">{t('attendancePage.approveCorrection')}</button><button type="button" onClick={() => { const comments = window.prompt(t('attendancePage.correctionRejectPrompt'), ''); reviewAttendanceCorrection(request.correction_request_id, 'reject', comments || '').then(refreshDashboard).catch((error) => alert(error.response?.data?.message || t('attendancePage.correctionRejectFailed'))); }} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50">{t('attendancePage.reject')}</button></div>}
+                                {user?.role_name === 'ACCOUNTANT' && request.status === 'APPROVED' && <span className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">{t('attendancePage.approvedEditNotice')}</span>}
                             </div>)}
                         </div>
                     </section>
@@ -452,19 +474,19 @@ export default function AttendancePage() {
                 <section className="rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                         <div>
-                            <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Attendance review period</p>
-                            <h2 className="mt-1 text-xl font-bold text-slate-900">Choose a date, then review the full group</h2>
-                            <p className="mt-1 text-sm text-slate-500">Week means Monday to Sunday. Worked value counts Present and Late days at each worker’s real daily rate.</p>
+                            <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{t('attendancePage.reviewPeriod')}</p>
+                            <h2 className="mt-1 text-xl font-bold text-slate-900">{t('attendancePage.reviewHeading')}</h2>
+                            <p className="mt-1 text-sm text-slate-500">{t('attendancePage.reviewDescription')}</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            {['day', 'week', 'month', 'year'].map((mode) => <button key={mode} type="button" onClick={() => setPeriod(mode)} className={`rounded-lg px-4 py-2 text-sm font-bold capitalize transition ${period === mode ? 'bg-blue-600 text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700'}`}>{mode === 'day' ? 'Daily' : mode === 'week' ? 'Weekly' : mode === 'month' ? 'Monthly' : 'Yearly'}</button>)}
+                            {['day', 'week', 'month', 'year'].map((mode) => <button key={mode} type="button" onClick={() => setPeriod(mode)} className={`rounded-lg px-4 py-2 text-sm font-bold capitalize transition ${period === mode ? 'bg-blue-600 text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700'}`}>{t(`attendancePage.${mode === 'day' ? 'daily' : mode === 'week' ? 'weekly' : mode === 'month' ? 'monthly' : 'yearly'}`)}</button>)}
                             <input type="date" value={periodDate} onChange={(event) => setPeriodDate(event.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700" />
                         </div>
                     </div>
                     <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                        <div className="rounded-xl bg-blue-50 p-3"><p className="text-xs font-bold uppercase text-blue-700">Selected range</p><p className="mt-1 font-bold text-slate-900">{selectedPeriod.start} to {selectedPeriod.end}</p></div>
-                        <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs font-bold uppercase text-emerald-700">Worked money</p><p className="mt-1 font-bold text-emerald-900">{rwf(periodStats.workedMoney)}</p></div>
-                        <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs font-bold uppercase text-slate-600">Recorded hours</p><p className="mt-1 font-bold text-slate-900">{Number(periodStats.hours || 0).toFixed(1)} hours</p></div>
+                        <div className="rounded-xl bg-blue-50 p-3"><p className="text-xs font-bold uppercase text-blue-700">{t('attendancePage.selectedRange')}</p><p className="mt-1 font-bold text-slate-900">{selectedPeriod.start} – {selectedPeriod.end}</p></div>
+                        <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs font-bold uppercase text-emerald-700">{t('attendancePage.workedMoney')}</p><p className="mt-1 font-bold text-emerald-900">{rwf(periodStats.workedMoney)}</p></div>
+                        <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs font-bold uppercase text-slate-600">{t('attendancePage.recordedHours')}</p><p className="mt-1 font-bold text-slate-900">{Number(periodStats.hours || 0).toFixed(1)} {t('attendancePage.hours')}</p></div>
                     </div>
                 </section>
 
@@ -477,7 +499,7 @@ export default function AttendancePage() {
 
                         {
 
-                            title: "Total Employees",
+                            title: t('attendancePage.totalEmployees'),
 
                             value: periodStats.employees,
 
@@ -489,7 +511,7 @@ export default function AttendancePage() {
 
                         {
 
-                            title: "Present",
+                            title: t('status.present'),
 
                             value: periodStats.present,
 
@@ -501,7 +523,7 @@ export default function AttendancePage() {
 
                         {
 
-                            title: "Absent",
+                            title: t('status.absent'),
 
                             value: periodStats.absent,
 
@@ -513,7 +535,7 @@ export default function AttendancePage() {
 
                         {
 
-                            title: "Late",
+                            title: t('status.late'),
 
                             value: periodStats.late,
 
@@ -525,7 +547,7 @@ export default function AttendancePage() {
 
                         {
 
-                            title: "Leave",
+                            title: t('status.leave'),
 
                             value: periodStats.leave,
 
@@ -551,13 +573,13 @@ export default function AttendancePage() {
 
                             <h2 className="text-xl font-semibold">
 
-                                Weekly Attendance
+                                {t('attendancePage.weeklyTitle')}
 
                             </h2>
 
                             <p className="mt-1 text-sm text-slate-500">
 
-                                Employee attendance for the last seven days.
+                                {t('attendancePage.weeklyDescription')}
 
                             </p>
 
@@ -600,7 +622,7 @@ export default function AttendancePage() {
 
                                 type="text"
 
-                                placeholder="Search employee..."
+                                placeholder={t('attendancePage.searchPlaceholder')}
 
                                 value={search}
 
@@ -632,43 +654,43 @@ export default function AttendancePage() {
 
                             <option value="All">
 
-                                All Status
+                                {t('attendancePage.allStatus')}
 
                             </option>
 
                             <option value="PRESENT">
 
-                                Present
+                                {t('status.present')}
 
                             </option>
 
                             <option value="ABSENT">
 
-                                Absent
+                                {t('status.absent')}
 
                             </option>
 
                             <option value="LATE">
 
-                                Late
+                                {t('status.late')}
 
                             </option>
 
                             <option value="LEAVE">
 
-                                Leave
+                                {t('status.leave')}
 
                             </option>
 
                             <option value="SICK">
 
-                                Sick
+                                {t('attendancePage.sick')}
 
                             </option>
 
                             <option value="HOLIDAY">
 
-                                Holiday
+                                {t('attendancePage.holiday')}
 
                             </option>
 
@@ -676,7 +698,7 @@ export default function AttendancePage() {
 
                         <div className="flex items-center justify-end text-sm text-slate-500">
 
-                            Showing
+                            {t('attendancePage.showing')}
 
                             <span className="mx-2 font-semibold text-slate-900">
 
@@ -684,7 +706,7 @@ export default function AttendancePage() {
 
                             </span>
 
-                            Records
+                            {t('attendancePage.records')}
 
                         </div>
 
@@ -703,13 +725,13 @@ export default function AttendancePage() {
 
                             <h2 className="text-xl font-semibold">
 
-                                Attendance Records
+                                {t('attendancePage.recordsTitle')}
 
                             </h2>
 
                             <p className="mt-1 text-sm text-slate-500">
 
-                                View and manage employee attendance.
+                                {t('attendancePage.recordsDescription')}
 
                             </p>
 
@@ -739,11 +761,11 @@ export default function AttendancePage() {
                                 setShowModal(true);
                                 return;
                             }
-                            const reason = window.prompt(`Why does attendance for ${attendance.employees.first_name} ${attendance.employees.last_name} on ${attendance.attendance_date} need correction?`);
+                            const reason = window.prompt(t('attendancePage.correctionPrompt', { name: `${attendance.employees.first_name} ${attendance.employees.last_name}`, date: attendance.attendance_date }));
                             if (!reason?.trim()) return;
                             requestAttendanceCorrection(attendance.attendance_id, reason.trim())
-                                .then(() => { alert('Correction request sent to your manager. You can edit the attendance after approval.'); refreshDashboard(); })
-                                .catch((error) => alert(error.response?.data?.message || 'Could not request correction'));
+                                .then(() => { alert(t('attendancePage.correctionSent')); refreshDashboard(); })
+                                .catch((error) => alert(error.response?.data?.message || t('attendancePage.correctionRequestFailed')));
 
                         }}
 
@@ -755,7 +777,7 @@ export default function AttendancePage() {
 
                                 window.confirm(
 
-                                    `Delete attendance for ${attendance.employees.first_name} ${attendance.employees.last_name}?`
+                                    t('attendancePage.deletePrompt', { name: `${attendance.employees.first_name} ${attendance.employees.last_name}` })
 
                                 )
 
@@ -764,7 +786,7 @@ export default function AttendancePage() {
                                 deleteAttendance(attendance.attendance_id)
                                     .then(refreshDashboard)
                                     .catch((error) => {
-                                        alert(error.response?.data?.message || "Failed to delete attendance");
+                                        alert(error.response?.data?.message || t('attendancePage.deleteFailed'));
                                     });
 
                             }
@@ -774,17 +796,17 @@ export default function AttendancePage() {
                         onCheckOut={(attendance) => {
                             if (!canManageAttendance) return;
                             const checkOut = window.prompt(
-                                `Check-out time for ${attendance.employees.first_name} ${attendance.employees.last_name} (HH:MM)`,
+                                t('attendancePage.checkOutPrompt', { name: `${attendance.employees.first_name} ${attendance.employees.last_name}` }),
                                 new Date().toTimeString().slice(0, 5)
                             );
                             if (!checkOut) return;
-                            const overtime = window.prompt("Approved overtime hours (leave blank to calculate automatically)", "");
+                            const overtime = window.prompt(t('attendancePage.overtimePrompt'), "");
                             checkOutAttendance(attendance.attendance_id, {
                                 check_out: checkOut,
                                 overtime_hours: overtime === "" ? null : Number(overtime)
                             })
                                 .then(refreshDashboard)
-                                .catch((error) => alert(error.response?.data?.message || "Could not record check-out"));
+                                .catch((error) => alert(error.response?.data?.message || t('attendancePage.checkOutFailed')));
                         }}
 
                     />
@@ -803,13 +825,13 @@ export default function AttendancePage() {
 
                             <h2 className="text-xl font-semibold">
 
-                                Today's Attendance
+                                {t('attendancePage.todayTitle')}
 
                             </h2>
 
                             <p className="mt-1 text-sm text-slate-500">
 
-                                Employees who have checked in today.
+                                {t('attendancePage.todayDescription')}
 
                             </p>
 
@@ -827,31 +849,31 @@ export default function AttendancePage() {
 
                                     <th className="px-4 py-3 text-left font-semibold">
 
-                                        Employee
+                                        {t('attendancePage.employee')}
 
                                     </th>
 
                                     <th className="px-4 py-3 text-left font-semibold">
 
-                                        Check In
+                                        {t('attendancePage.checkIn')}
 
                                     </th>
 
                                     <th className="px-4 py-3 text-left font-semibold">
 
-                                        Check Out
+                                        {t('attendancePage.checkOut')}
 
                                     </th>
 
                                     <th className="px-4 py-3 text-left font-semibold">
 
-                                        Hours
+                                        {t('attendancePage.recordedHours')}
 
                                     </th>
 
                                     <th className="px-4 py-3 text-left font-semibold">
 
-                                        Status
+                                        {t('attendancePage.statusLabel')}
 
                                     </th>
 
@@ -933,11 +955,7 @@ export default function AttendancePage() {
                                                         : "bg-cyan-50 text-cyan-700 ring-cyan-100"
                                                 }`}
                                             >
-                                                {
-
-                                                    attendance.attendance_status
-
-                                                }
+                                                {attendanceStatusText(attendance.attendance_status, t)}
 
                                             </span>
 
@@ -962,13 +980,13 @@ export default function AttendancePage() {
 
                         <h2 className="text-xl font-semibold mb-2">
 
-                            Monthly Attendance Summary
+                            {t('attendancePage.monthlyTitle')}
 
                         </h2>
 
                         <p className="mb-6 text-sm text-slate-500">
 
-                            Overall attendance performance this month.
+                            {t('attendancePage.monthlyDescription')}
 
                         </p>
 
@@ -984,7 +1002,7 @@ export default function AttendancePage() {
 
                         <h2 className="text-xl font-semibold mb-4">
 
-                            Attendance Overview
+                            {t('attendancePage.overview')}
 
                         </h2>
 
@@ -994,7 +1012,7 @@ export default function AttendancePage() {
 
                                 <span className="text-slate-500">
 
-                                    Total Employees
+                                    {t('attendancePage.totalEmployees')}
 
                                 </span>
 
@@ -1010,7 +1028,7 @@ export default function AttendancePage() {
 
                                 <span className="text-slate-500">
 
-                                    Present
+                                    {t('status.present')}
 
                                 </span>
 
@@ -1026,7 +1044,7 @@ export default function AttendancePage() {
 
                                 <span className="text-slate-500">
 
-                                    Absent
+                                    {t('status.absent')}
 
                                 </span>
 
@@ -1042,7 +1060,7 @@ export default function AttendancePage() {
 
                                 <span className="text-slate-500">
 
-                                    Late
+                                    {t('status.late')}
 
                                 </span>
 
@@ -1058,7 +1076,7 @@ export default function AttendancePage() {
 
                                 <span className="text-slate-500">
 
-                                    Leave
+                                    {t('status.leave')}
 
                                 </span>
 
@@ -1074,7 +1092,7 @@ export default function AttendancePage() {
 
                                 <span className="font-semibold">
 
-                                    Attendance Rate
+                                    {t('attendancePage.attendanceRate')}
 
                                 </span>
 

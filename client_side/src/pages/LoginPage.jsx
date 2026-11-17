@@ -37,18 +37,13 @@ export default function LoginPage() {
       return (
         <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
           <div className="max-w-md rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-sm">
-            <h1 className="text-xl font-semibold text-slate-900">Portal not available for this role</h1>
-            <p className="mt-2 text-sm text-slate-600">This account has no web dashboard configured yet. Please sign in with an Owner, Manager, Accountant, or Super Admin account.</p>
+            <h1 className="text-xl font-semibold text-slate-900">{t('auth.portalUnavailable')}</h1>
+            <p className="mt-2 text-sm text-slate-600">{t('auth.portalUnavailableMessage')}</p>
           </div>
         </div>
       )
     }
-    return (
-      <Navigate
-        to={destination}
-        replace
-      />
-    )
+    return <Navigate to={destination} replace />
   }
 
   const handleSubmit = async (event) => {
@@ -64,7 +59,7 @@ export default function LoginPage() {
         response?.data?.user?.role ||
         user?.role_name
       const destination = destinationForRole(roleName)
-      if (!destination) throw new Error('This role has no web dashboard configured yet.')
+      if (!destination) throw new Error(t('auth.roleDashboardMissing'))
       navigate(destination)
     } catch (error) {
       const message =
@@ -98,9 +93,7 @@ export default function LoginPage() {
           <h1 className="font-display !text-white text-4xl font-bold leading-tight">
             {t('auth.commandCenter')}
           </h1>
-          <p className="text-white/70 leading-relaxed">
-            {t('auth.commandDescription')}
-          </p>
+          <p className="text-white/70 leading-relaxed">{t('auth.commandDescription')}</p>
           <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/15 text-xs uppercase tracking-widest text-white/70"><span>{t('auth.secure')}</span><span>{t('auth.scoped')}</span><span>{t('auth.liveData')}</span></div>
         </div>
         <div className="relative z-10 text-xs text-white/60 flex items-center gap-2">
@@ -118,12 +111,12 @@ export default function LoginPage() {
           </div>
           <div className="space-y-2">
             <h2 className="font-display text-3xl font-semibold tracking-tight text-slate-900">{t('auth.signIn')}</h2>
-            <p className="text-sm text-slate-500">Enter your credentials to access the operations dashboard.</p>
+            <p className="text-sm text-slate-500">{t('auth.signInPrompt')}</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="accountType" className="block text-sm font-medium text-slate-700">Sign in as</label>
+              <label htmlFor="accountType" className="block text-sm font-medium text-slate-700">{t('auth.signInAs')}</label>
               <select id="accountType" value={accountType} onChange={(e) => setAccountType(e.target.value)} className="w-full rounded-3xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200">
                 <option value="SUPER_ADMIN">Super Admin</option>
                 <option value="OWNER">Owner CMK</option>
@@ -131,53 +124,28 @@ export default function LoginPage() {
                 <option value="ACCOUNTANT">Accountant</option>
                 <option value="FOOD_SUPPLIER">Food Supplier</option>
               </select>
-              <p className="text-xs text-slate-500">Use the role assigned to your account. The system verifies the actual role after login.</p>
+              <p className="text-xs text-slate-500">{t('auth.roleHint')}</p>
             </div>
             <div className="space-y-2">
-              <label htmlFor="name" className="block text-sm font-medium text-slate-700">Username</label>
-              <input
-                id="name"
-                type="name"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="you@miningops.rw"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-              />
+              <label htmlFor="name" className="block text-sm font-medium text-slate-700">{t('auth.username')}</label>
+              <input id="name" type="name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="you@miningops.rw" className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
             </div>
             <div className="space-y-2">
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700">Password</label>
-              <input
-                id="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-              />
+              <label htmlFor="password" className="block text-sm font-medium text-slate-700">{t('auth.password')}</label>
+              <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
             </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/15 transition hover:-translate-y-0.5 hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading ? 'Signing in…' : 'Sign in'}
+            <button type="submit" disabled={loading} className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/15 transition hover:-translate-y-0.5 hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60">
+              {loading ? t('auth.signingIn') : t('auth.signIn')}
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
-          {['OWNER', 'SUPER_ADMIN'].includes(accountType) && <div className="text-right"><a href="/forgot-password" className="text-sm font-semibold text-blue-700 hover:underline">Forgot password?</a></div>}
+          {['OWNER', 'SUPER_ADMIN'].includes(accountType) && <div className="text-right"><a href="/forgot-password" className="text-sm font-semibold text-blue-700 hover:underline">{t('auth.forgotPassword')}</a></div>}
 
           <div className="border-t pt-6 space-y-3">
-            <p className="text-xs font-medium uppercase tracking-widest text-slate-500">Demo accounts</p>
+            <p className="text-xs font-medium uppercase tracking-widest text-slate-500">{t('auth.demoAccounts')}</p>
             <div className="grid gap-2">
               {demoAccounts.map((account) => (
-                <button
-                  key={account.name}
-                  type="button"
-                  onClick={() => quickFill(account)}
-                  className="text-left rounded-3xl border border-slate-200 bg-white p-3 hover:border-cyan-500 hover:bg-slate-50 transition"
-                >
+                <button key={account.name} type="button" onClick={() => quickFill(account)} className="text-left rounded-3xl border border-slate-200 bg-white p-3 hover:border-cyan-500 hover:bg-slate-50 transition">
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <div className="text-sm font-semibold text-slate-900">{account.role}</div>
@@ -191,7 +159,7 @@ export default function LoginPage() {
           </div>
 
           <div className="pt-4 text-center text-sm text-slate-500">
-            <p>Owner, Manager, Accountant, Food Supplier, or Super Admin: select your role above, then sign in.</p>
+            <p>{t('auth.useRole')}</p>
           </div>
         </div>
       </div>
@@ -200,7 +168,8 @@ export default function LoginPage() {
 }
 
 function LanguagePicker({ language, setLanguage, theme, toggleTheme }) {
+  const { t } = useLanguage()
   return <div className="absolute right-4 top-4 z-20 flex items-center gap-2"><div className="grid grid-cols-3 rounded-xl border border-slate-200 bg-white/95 p-1 text-xs font-bold shadow-sm backdrop-blur">
     {['en', 'rw', 'fr'].map((item) => <button key={item} type="button" onClick={() => setLanguage(item)} className={`rounded-lg px-2.5 py-2 uppercase transition ${language === item ? 'bg-emerald-700 text-white' : 'text-slate-600 hover:bg-emerald-50'}`}>{item}</button>)}
-  </div><button type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} className="rounded-xl border border-slate-200 bg-white/95 p-2.5 text-emerald-700 shadow-sm transition hover:bg-emerald-50">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
+  </div><button type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? t('auth.lightMode') : t('auth.darkMode')} className="rounded-xl border border-slate-200 bg-white/95 p-2.5 text-emerald-700 shadow-sm transition hover:bg-emerald-50">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
 }

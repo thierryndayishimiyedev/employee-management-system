@@ -20,9 +20,18 @@ function calculateHours(checkIn, checkOut) {
 }
 
 function AttendanceBadge({ record }) {
+  const { t } = useLanguage();
+  const statusKey = {
+    PRESENT: 'status.present',
+    ABSENT: 'status.absent',
+    LATE: 'status.late',
+    LEAVE: 'status.leave',
+    SICK: 'attendancePage.sick',
+    HOLIDAY: 'attendancePage.holiday',
+  }[record.attendance_status];
   return (
     <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">
-      {record.attendance_status} · {record.check_in || '--'}–{record.check_out || '--'} · {Number(record.hours_worked || 0).toFixed(1)} hrs
+      {statusKey ? t(statusKey) : record.attendance_status} · {record.check_in || '--'}–{record.check_out || '--'} · {Number(record.hours_worked || 0).toFixed(1)} {t('attendancePage.hours')}
     </span>
   );
 }

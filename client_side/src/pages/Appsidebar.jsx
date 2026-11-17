@@ -93,9 +93,9 @@ export default function AppSidebar() {
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto px-3 py-4">
         {user.role_name === 'OWNER' && !collapsed && (
-          <label className="mb-4 block px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Manager scope
+          <label className="mb-4 block px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{t('navigation.managerScope')}
             <select value={managerId} onChange={(event) => setManagerId(event.target.value)} className="mt-2 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-sm normal-case text-slate-700">
-              <option value="">All managers</option>
+              <option value="">{t('navigation.allManagers')}</option>
               {managers.map((manager) => <option key={manager.user_id} value={manager.user_id}>{manager.name}</option>)}
             </select>
           </label>
@@ -142,12 +142,12 @@ export default function AppSidebar() {
       <button
         type="button"
         onClick={toggleTheme}
-        title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-        aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={theme === 'dark' ? t('common.lightMode') : t('common.darkMode')}
+        aria-label={theme === 'dark' ? t('common.lightMode') : t('common.darkMode')}
         className="mx-3 mb-2 flex items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-500 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
       >
         {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-        {!collapsed && <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>}
+        {!collapsed && <span>{theme === 'dark' ? t('common.lightMode') : t('common.darkMode')}</span>}
       </button>
 
       {!collapsed && (
@@ -175,7 +175,7 @@ export default function AppSidebar() {
           {!collapsed && (
             <button
               onClick={handleLogout}
-              aria-label="Sign out"
+              aria-label={t('common.signOut')}
               className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
             >
               <LogOut className="h-4 w-4" />
@@ -185,7 +185,7 @@ export default function AppSidebar() {
         {collapsed && (
           <button
             onClick={handleLogout}
-            aria-label="Sign out"
+            aria-label={t('common.signOut')}
             className="mt-2 flex w-full items-center justify-center rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <LogOut className="h-4 w-4" />
